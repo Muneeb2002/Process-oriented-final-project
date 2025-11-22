@@ -1,0 +1,25 @@
+{
+	"nodes": [
+		{ "id": "A1", "name": "North Terminal", "coords": [0, 50] },
+		{ "id": "A2", "name": "North Avenue", "coords": [10, 48] },
+		{ "id": "A3", "name": "Hillcrest Stop", "coords": [-12, 47] },
+		{ "id": "A4", "name": "Lakeside", "coords": [20, 45] },
+		{ "id": "A5", "name": "West Boulevard", "coords": [-25, 45] },
+		{ "id": "A6", "name": "Eastview", "coords": [30, 42] },
+		{ "id": "A7", "name": "Central Park North", "coords": [0, 40] },
+		{ "id": "A8", "name": "Ridgeway", "coords": [-18, 39] },
+		{ "id": "A9", "name": "Summit Street", "coords": [12, 38] },
+		{ "id": "A10", "name": "Pine Grove", "coords": [25, 37] },
+
+		{ "id": "B1", "name": "University North", "coords": [-8, 36] },
+		{ "id": "B2", "name": "Museum Stop", "coords": [5, 35] },
+		{ "id": "B3", "name": "Broadway North", "coords": [-20, 35] },
+		{ "id": "B4", "name": "City Zoo", "coords": [18, 34] },
+		{ "id": "B5", "name": "East Stadium", "coords": [30, 33] },
+		{ "id": "B6", "name": "Old Town North", "coords": [-30, 33] },
+		{ "id": "B7", "name": "Harbor View", "coords": [40, 32] },
+		{ "id": "B8", "name": "Central Station", "coords": [0, 30] },
+		{ "id": "B9", "name": "Downtown North", "coords": [10, 29] },
+		{ "id": "B10", "name": "Library Square", "coords": [-10, 29] }
+	]
+}
