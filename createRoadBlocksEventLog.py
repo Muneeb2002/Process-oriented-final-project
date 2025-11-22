@@ -3,15 +3,38 @@ import random
 import os
 import datetime
 from uuid import uuid4
+import urllib.request
+import json
+
+def send_event_to_localhost(event):
+    """Send a traffic event to a local HTTP server."""
+    url = "http://localhost:3000/trafficEvents"
+    headers = {"Content-Type": "application/json"}
+
+    try:
+        json_data = json.dumps(event).encode('utf-8')
+        req = urllib.request.Request(url, data=json_data, headers=headers, method='POST')
+
+        with urllib.request.urlopen(req) as response:
+            print(f"req sent to {url} → {response.read().decode('utf-8')}")
+
+    except Exception as e:
+        print(f"error sending to {url}: {e}")
+
+
+
 
 
 IRON_MAN_ZONE = {
-    'min_x': -25,
-    'max_x': 25,
-    'min_y': -25,
-    'max_y': 25
+    'min_x': -15,
+    'max_x': 15,
+    'min_y': -15,
+    'max_y': 15
 }
 
+propagation_chance = 0.05
+min_duration = 10 # mins
+max_duration = 30 # mins
 
 ROADS = {}
 INTERSECTIONS = {}
@@ -74,7 +97,6 @@ def is_within_iron_man_zone(road_data):
     return False
 
 def format_timestamp(dt):
-    """Formats datetime object to ISO 8601 string in UTC."""
     return dt.astimezone(datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
 
 def create_block_event(current_time, road_id, duration_minutes, reason, parent_block_id=None):
@@ -101,14 +123,12 @@ def create_block_event(current_time, road_id, duration_minutes, reason, parent_b
             "estimated_end_timestamp": format_timestamp(end_time),
             "duration_minutes": duration_minutes,
             "reason": reason,
-            "parent_block_id": parent_block_id # Used for spillover tracking
+            "parent_block_id": parent_block_id
         }
     }
 
 def create_unblock_event(current_time, road_id):
-    """Generates an UNBLOCKED event dictionary and resets internal road state."""
     
-    # Ensure we reference the block_id before resetting it
     current_block_id = ROADS[road_id]['block_id'] 
     
     # Reset internal road state
@@ -125,23 +145,17 @@ def create_unblock_event(current_time, road_id):
         "event_type": "UNBLOCKED",
         "timestamp": format_timestamp(current_time),
         "block_details": {
-            "block_id": current_block_id, # Reference the blockage that just ended
+            "block_id": current_block_id, 
             "duration_minutes": 0, 
             "reason": "Clear"
         }
     }
 
 def propagate_blockage(current_time, road_id, log):
-    """
-    Checks all intersections of the blocked road and attempts to spread the blockage 
-    to connected, OPEN roads (50% chance).
-    """
     road = ROADS[road_id]
     
-    # Iterate through all intersections connected to the currently blocked road
     for intersection_id in road['intersections']:
         
-        # Get all roads connected to this intersection
         connected_roads = INTERSECTIONS[intersection_id]['connected_roads']
         
         for neighbor_road_id in connected_roads:
@@ -150,10 +164,9 @@ def propagate_blockage(current_time, road_id, log):
                 
             neighbor_road = ROADS[neighbor_road_id]
             
-            # Check if the neighbor road is OPEN and if the spread chance hits (50%)
-            if neighbor_road['status'] == 'OPEN' and random.random() < 0.5:
-                # Random duration between 30 and 120 minutes for new spillover
-                duration = random.randint(30, 120)
+            # Check if the neighbor road is OPEN and if the spread chance hits
+            if neighbor_road['status'] == 'OPEN' and random.random() < propagation_chance:
+                duration = random.randint(min_duration, max_duration)
                 
                 print(f"[{format_timestamp(current_time)}] SPILLOVER: {neighbor_road_id} blocked (50% chance hit). Duration: {duration} min.")
                 
@@ -166,7 +179,7 @@ def propagate_blockage(current_time, road_id, log):
                     parent_block_id=road['block_id']
                 )
                 log.append(block_event)
-                # No recursive propagation to prevent immediate cascade explosion
+                send_event_to_localhost(block_event)
 
 
 def run_simulation(duration_hours=24, time_step_minutes=5):
@@ -178,12 +191,9 @@ def run_simulation(duration_hours=24, time_step_minutes=5):
     
     print(f"Starting simulation from {format_timestamp(current_time)} for {duration_hours} hours...")
 
-    # 2. Establish Static Iron Man Blockages and initial events
-    # Use a large duration (e.g., 60 hours) to ensure it lasts the full 24h simulation
-    initial_block_duration = 3600 
+    initial_block_duration = 3600 #iron man duration set to > 24 hours
     iron_man_block_id = str(uuid4())
     
-    # Iterate over a copy of the keys since we modify ROADS inside the loop
     for road_id in list(ROADS.keys()):
         road_data = ROADS[road_id]
         
@@ -199,40 +209,39 @@ def run_simulation(duration_hours=24, time_step_minutes=5):
                 parent_block_id=iron_man_block_id
             )
             event_log.append(event)
-            # Immediately trigger initial spillover from permanent blocks
+            send_event_to_localhost(event)
             propagate_blockage(current_time, road_id, event_log)
     
-    # 3. Simulation Loop
+
     while current_time < simulation_end_time:
-        
-        # Advance time step
         current_time += datetime.timedelta(minutes=time_step_minutes)
-        
-        # Check all roads for status changes
+
         for road_id, road_data in list(ROADS.items()):
+            if road_data['status'] == 'BLOCKED':
+                propagate_blockage(current_time, road_id, event_log)
             
-            # A. Check for Blockage Expiry (UNBLOCKING)
-            if road_data['status'] == 'BLOCKED' and road_data['end_time'] and current_time >= road_data['end_time']:
+        for road_id, road_data in list(ROADS.items()):
                 
+            if road_data['status'] == 'BLOCKED' and road_data['end_time'] and current_time >= road_data['end_time']:
+                    
                 # Check if it is a permanent IRON_MAN block (preventing unblock)
                 if road_data['reason'] == "IRON_MAN Race":
                     continue 
-                    
+                        
                 print(f"[{format_timestamp(current_time)}] CLEAR: {road_id} cleared (End time reached).")
-                
+                    
                 # Generate UNBLOCKED event
                 unblock_event = create_unblock_event(current_time, road_id)
                 event_log.append(unblock_event)
-                
-                # B. Check for Re-Blocking (50% chance)
+                send_event_to_localhost(unblock_event)
+                    
                 original_duration = road_data.get('original_duration')
-                
-                if original_duration is not None and random.random() < 0.5:
-                    # 50% chance to be blocked again for 50% of original duration
+                    
+                if original_duration is not None and random.random() < propagation_chance:
                     reblock_duration = max(1, int(original_duration * 0.5)) # Ensure duration is at least 1 min
-                    
+                        
                     print(f"[{format_timestamp(current_time)}] RE-BLOCK: {road_id} re-blocked (50% chance hit). Duration: {reblock_duration} min.")
-                    
+                        
                     # Generate new BLOCKED event
                     block_event = create_block_event(
                         current_time, 
@@ -241,7 +250,8 @@ def run_simulation(duration_hours=24, time_step_minutes=5):
                         "Recurring Congestion"
                     )
                     event_log.append(block_event)
-                    # Propagate spillover from the re-blocked road
+                    send_event_to_localhost(event)
+
                     propagate_blockage(current_time, road_id, event_log)
         
     print(f"\nSimulation finished after {duration_hours} hours. Total events: {len(event_log)}")

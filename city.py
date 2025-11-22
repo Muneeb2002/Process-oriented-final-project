@@ -22,8 +22,8 @@ for edge in edges:
     G.add_edge(edge["from"], edge["to"], id=edge["id"])
 
 # Add bus stops as special nodes
-for stop in busStops:
-    G.add_node(stop["id"], pos=(stop["coords"][0], stop["coords"][1]), bus_stop=True)
+# for stop in busStops:
+#     G.add_node(stop["id"], pos=(stop["coords"][0], stop["coords"][1]), bus_stop=True)
 
 # === Get positions for plotting ===
 pos = nx.get_node_attributes(G, "pos")
